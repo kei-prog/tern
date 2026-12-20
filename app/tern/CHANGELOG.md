@@ -15,7 +15,7 @@ versions (`src/changelog.rs`).
 
 ### Added
 
-- **Link hints**: choose Open link by hint or Copy link by hint and type the letters over a visible terminal URL or file path.
+- **Link hints**: choose Open link by hint or Copy link by hint and type the letters over a visible terminal URL or file path. Set `TERN_HINT_PREVIEW` to an absolute viewer path to preview local files and web links externally.
 
 - **Session films**: turn a local `tern record` session into a video with `tern film DIR`, or direct a Lua film with camera moves, lifted controls and music. Preview and export from the DevTools Recorder, or render stills and contact sheets from the command line. Recordings can include private terminal output and typed text; review the result before sharing it
 - **Plugin charts**: bar charts can compare several series side by side or stacked, and bars, lines and areas can use a logarithmic value axis
