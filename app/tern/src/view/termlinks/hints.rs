@@ -3,7 +3,7 @@
 use stencil_ui::{Key, KeyPress};
 use stencil_window::ClipboardData;
 
-use super::{Document, Link, NodeId, P, Row, Tern, body_of, cells, hosts, open_link, scan, ui};
+use super::{Document, Link, NodeId, P, Row, Tern, body_of, cells, hosts, open_link, scan};
 
 const LETTERS: &[u8] = b"asdfghjklqwertyuiopzxcvbnm";
 
@@ -87,7 +87,10 @@ pub(in crate::view) fn start(app: &mut Tern, copy: bool) {
 			let Some(r) = cells(ui, grid, row, m.start % width, 1) else {
 				continue;
 			};
-			let node = ui!(retain ui, body => <span class="tn-link-hint" aria-hidden="true"/>);
+			let node = ui.create(stencil_ui::Tag::Span);
+			ui.add_class(node, "tn-link-hint");
+			ui.set_attr(node, "aria-hidden", "true");
+			ui.append(body, node);
 			super::super::path_preview::attach(ui, node);
 			ui.style(node)
 				.set(P::Left, r.x - origin.x)
