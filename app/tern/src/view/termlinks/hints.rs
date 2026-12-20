@@ -5,6 +5,56 @@ use stencil_window::ClipboardData;
 
 use super::{Document, Link, NodeId, P, Row, Tern, body_of, cells, hosts, open_link, scan};
 
+/// Optional local viewer. Keep program-supplied OSC 8 links on the normal
+/// confirmation path.
+#[cfg(native)]
+fn preview(link: &Link) -> bool {
+	use std::{
+		path::PathBuf,
+		process::{Command, Stdio},
+	};
+	let Some(viewer) = std::env::var_os("TERN_HINT_PREVIEW")
+		.map(PathBuf::from)
+		.filter(|p| p.is_absolute())
+	else {
+		return false;
+	};
+	let mut cmd = Command::new(viewer);
+	match link {
+		Link::Url { url, hyperlink: false }
+			if url.starts_with("https://") || url.starts_with("http://") =>
+		{
+			cmd.arg(url);
+		},
+		Link::Path { file, line, col, .. }
+			if hosts::on_this_machine(file.host) && file.path.is_absolute() && file.path.is_file() =>
+		{
+			cmd.arg(&file.path);
+			if let Some(n) = line {
+				cmd.arg("--line").arg(n.to_string());
+			}
+			if let Some(n) = col {
+				cmd.arg("--col").arg(n.to_string());
+			}
+		},
+		_ => return false,
+	}
+	let Ok(mut child) = cmd
+		.stdin(Stdio::null())
+		.stdout(Stdio::null())
+		.stderr(Stdio::null())
+		.spawn()
+	else {
+		return false;
+	};
+	stencil_thread::pool(stencil_thread::Qos::User).spawn(move || {
+		if !child.wait().is_ok_and(|status| status.success()) {
+			tracing::warn!("link preview exited unsuccessfully");
+		}
+	});
+	true
+}
+
 const LETTERS: &[u8] = b"asdfghjklqwertyuiopzxcvbnm";
 
 struct Hints {
@@ -154,6 +204,10 @@ pub(in crate::view) fn key(app: &mut Tern, press: &KeyPress) -> bool {
 			app.system
 				.set_clipboard(ClipboardData { text: Some(text), ..ClipboardData::default() });
 		} else {
+			#[cfg(native)]
+			if hosts::on_this_machine(hosts::host_of(hints.pane)) && preview(&link) {
+				return true;
+			}
 			open_link(app, hints.pane, &link);
 		}
 	}
