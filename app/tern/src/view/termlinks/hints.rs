@@ -8,7 +8,12 @@ use super::{Document, Link, NodeId, P, Row, Tern, body_of, cells, hosts, open_li
 /// Optional local viewer. Keep program-supplied OSC 8 links on the normal
 /// confirmation path.
 #[cfg(native)]
-fn preview(link: &Link) -> bool {
+fn preview(app: &Tern, pane: u64, link: &Link) -> bool {
+	use super::super::file;
+	let host = hosts::host_of(pane);
+	if !hosts::on_this_machine(host) {
+		return false;
+	}
 	use std::{
 		path::PathBuf,
 		process::{Command, Stdio},
@@ -20,24 +25,35 @@ fn preview(link: &Link) -> bool {
 		return false;
 	};
 	let mut cmd = Command::new(viewer);
-	match link {
-		Link::Url { url, hyperlink: false }
-			if url.starts_with("https://") || url.starts_with("http://") =>
-		{
+	let target = match link {
+		Link::Url { url, .. } if url.starts_with("https://") || url.starts_with("http://") => {
 			cmd.arg(url);
+			None
 		},
-		Link::Path { file, line, col, .. }
-			if hosts::on_this_machine(file.host) && file.path.is_absolute() && file.path.is_file() =>
-		{
-			cmd.arg(&file.path);
-			if let Some(n) = line {
-				cmd.arg("--line").arg(n.to_string());
-			}
-			if let Some(n) = col {
-				cmd.arg("--col").arg(n.to_string());
-			}
+		Link::Url { url, .. } => {
+			let Some(path) = file::file_url(url, host, file::pane_dir(app, pane))
+				.or_else(|| file::link_path(app, pane, url))
+			else {
+				return false;
+			};
+			Some(path)
+		},
+		Link::Path { file, line, col, .. } if hosts::on_this_machine(file.host) => {
+			Some((file.path.clone(), *line, *col))
 		},
 		_ => return false,
+	};
+	if let Some((path, line, col)) = target {
+		if !path.is_absolute() || !(path.is_file() || path.is_dir()) {
+			return false;
+		}
+		cmd.arg(path);
+		if let Some(n) = line {
+			cmd.arg("--line").arg(n.to_string());
+		}
+		if let Some(n) = col {
+			cmd.arg("--col").arg(n.to_string());
+		}
 	}
 	let Ok(mut child) = cmd
 		.stdin(Stdio::null())
@@ -304,33 +320,27 @@ pub(in crate::view) fn key(app: &mut Tern, press: &KeyPress) -> bool {
 				.set_clipboard(ClipboardData { text: Some(text), ..ClipboardData::default() });
 		} else {
 			#[cfg(native)]
-			if let Link::Path { file, .. } = &link
-				&& hosts::on_this_machine(file.host)
-				&& file.path.is_dir()
-			{
-				super::super::files::open_dir(app, file);
-				return true;
-			}
-			#[cfg(native)]
-			if let Link::Url { url, hyperlink: true } = &link
-				&& hosts::on_this_machine(hosts::host_of(hints.pane))
-				&& (url.starts_with("https://") || url.starts_with("http://"))
-			{
-				let target = url.clone();
+			if let Link::Url { url, hyperlink: true } = &link {
+				let target = link.clone();
 				super::super::ask::hyperlink(app, url, move |app| {
-					if !preview(&Link::Url { url: target.clone(), hyperlink: false }) {
-						super::super::open_url(
-							app,
-							hints.pane,
-							&target,
-							stencil_ui::Modifiers::default(),
-						);
+					if !preview(app, hints.pane, &target)
+						&& let Link::Url { url, .. } = target
+					{
+						super::super::open_url(app, hints.pane, &url, stencil_ui::Modifiers::default());
 					}
 				});
 				return true;
 			}
 			#[cfg(native)]
-			if hosts::on_this_machine(hosts::host_of(hints.pane)) && preview(&link) {
+			if preview(app, hints.pane, &link) {
+				return true;
+			}
+			#[cfg(native)]
+			if let Link::Path { file, .. } = &link
+				&& hosts::on_this_machine(file.host)
+				&& file.path.is_dir()
+			{
+				super::super::files::open_dir(app, file);
 				return true;
 			}
 			open_link(app, hints.pane, &link);
