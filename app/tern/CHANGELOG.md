@@ -35,6 +35,7 @@ versions (`src/changelog.rs`).
 
 ### Fixed
 
+- Cycling tabs across sessions now follows the vertical sidebar’s host order in both directions
 - Scrolling or animating a view with finely detailed vector graphics could make Tern stutter
 - Chats and terminals could stop showing new output until Tern restarted when other programs were running outside the window's tabs
 - Opening a file from the file manager could open an extra Tern window with a shell on Linux, or a second tab when the file was already open
