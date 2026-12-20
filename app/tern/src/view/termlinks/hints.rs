@@ -55,6 +55,104 @@ fn preview(link: &Link) -> bool {
 	true
 }
 
+/// An explicit hyperlink may have no URL-shaped text at all. Join styled
+/// runs and wrapped rows, and never suggest a different target underneath.
+fn supplement(
+	marks: &mut Vec<super::Mark>,
+	screen: &super::Screen,
+	host: hosts::HostId,
+	cwd: Option<&std::path::Path>,
+) {
+	use super::{FileRef, Link, MAX_MARKS, Mark};
+	let width = screen.cols().max(1);
+	let base = |r: u16| u32::from(r) * u32::from(width);
+	let mut explicit: Vec<Mark> = Vec::new();
+	for row in 0..screen.rows() {
+		for run in screen.runs(row) {
+			if run.link == 0 || run.cols == 0 {
+				continue;
+			}
+			let Some(url) = screen.hyperlink(run.link) else {
+				continue;
+			};
+			let start = u32::from(run.col);
+			let end = start + u32::from(run.cols);
+			if let Some(prev) = explicit.last_mut()
+				&& base(prev.row) + prev.end == base(row) + start
+				&& (start != 0 || (row > 0 && screen.wrapped(row - 1)))
+				&& matches!(&prev.link, Link::Url {url: old,..} if old == url)
+			{
+				prev.end += u32::from(run.cols);
+				continue;
+			}
+			explicit.push(Mark {
+				row,
+				width,
+				start,
+				end,
+				link: Link::Url { url: url.to_owned(), hyperlink: true },
+			});
+			if explicit.len() == MAX_MARKS {
+				*marks = explicit;
+				return;
+			}
+		}
+	}
+	let overlaps = |a: &Mark, b: &Mark| {
+		base(a.row) + a.start < base(b.row) + b.end && base(b.row) + b.start < base(a.row) + a.end
+	};
+	marks.retain(|m| !explicit.iter().any(|h| overlaps(h, m)));
+	marks.truncate(MAX_MARKS - explicit.len());
+	marks.extend(explicit);
+	// Check bare names against one bounded local directory listing, not a
+	// filesystem request for every word or a lookup on the wrong host.
+	if let Some(cwd) = cwd.filter(|_| hosts::on_this_machine(host))
+		&& marks.len() < MAX_MARKS
+		&& let Ok(entries) = std::fs::read_dir(cwd)
+	{
+		let names: stencil_hash::HashSet<_> = entries
+			.take(4096)
+			.flatten()
+			.filter_map(|e| e.file_name().into_string().ok())
+			.collect();
+		let mut line = Row::default();
+		for row in 0..screen.rows() {
+			line.read(screen, row, 1);
+			let mut i = 0;
+			while i < line.chars.len() && marks.len() < MAX_MARKS {
+				if super::breaks(line.chars[i]) {
+					i += 1;
+					continue;
+				}
+				let start = i;
+				while i < line.chars.len() && !super::breaks(line.chars[i]) {
+					i += 1;
+				}
+				let token = &line.chars[start..i];
+				let Some(found) = stencil_termview::pathlink::whole(token) else {
+					continue;
+				};
+				let written: String = token[found.path].iter().collect();
+				if !names.contains(&written) {
+					continue;
+				}
+				let file = FileRef { host, path: cwd.join(&written) };
+				let m = Mark {
+					row,
+					width,
+					start: line.cells[start + found.span.start],
+					end: line.cells[start + found.span.end],
+					link: Link::Path { file, written, line: found.line, col: found.col },
+				};
+				if !marks.iter().any(|h| overlaps(h, &m)) {
+					marks.push(m);
+				}
+			}
+		}
+	}
+	marks.sort_by_key(|m| base(m.row) + m.start);
+}
+
 const LETTERS: &[u8] = b"asdfghjklqwertyuiopzxcvbnm";
 
 struct Hints {
@@ -124,6 +222,7 @@ pub(in crate::view) fn start(app: &mut Tern, copy: bool) {
 	};
 	let mut marks = Vec::new();
 	scan(&mut marks, &mut Row::default(), &mut String::new(), screen, host, cwd, &home);
+	supplement(&mut marks, screen, host, cwd);
 	let offset = screen.display_offset();
 	let origin = ui.rect(body).raw();
 	let mut badges = Vec::new();
@@ -204,6 +303,32 @@ pub(in crate::view) fn key(app: &mut Tern, press: &KeyPress) -> bool {
 			app.system
 				.set_clipboard(ClipboardData { text: Some(text), ..ClipboardData::default() });
 		} else {
+			#[cfg(native)]
+			if let Link::Path { file, .. } = &link
+				&& hosts::on_this_machine(file.host)
+				&& file.path.is_dir()
+			{
+				super::super::files::open_dir(app, file);
+				return true;
+			}
+			#[cfg(native)]
+			if let Link::Url { url, hyperlink: true } = &link
+				&& hosts::on_this_machine(hosts::host_of(hints.pane))
+				&& (url.starts_with("https://") || url.starts_with("http://"))
+			{
+				let target = url.clone();
+				super::super::ask::hyperlink(app, url, move |app| {
+					if !preview(&Link::Url { url: target.clone(), hyperlink: false }) {
+						super::super::open_url(
+							app,
+							hints.pane,
+							&target,
+							stencil_ui::Modifiers::default(),
+						);
+					}
+				});
+				return true;
+			}
 			#[cfg(native)]
 			if hosts::on_this_machine(hosts::host_of(hints.pane)) && preview(&link) {
 				return true;
