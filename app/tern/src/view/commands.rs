@@ -299,6 +299,12 @@ pub enum Command {
 	/// Split the focused pane stacked.
 	#[key(label = "core.commands.split_down", icon = Icon::SplitDown)]
 	SplitDown,
+	/// Select a visible terminal link with the keyboard.
+	#[key(text = "Open link by hint", icon = Icon::Link)]
+	LinkHints,
+	/// Copy a visible terminal link without opening it.
+	#[key(text = "Copy link by hint", icon = Icon::Link)]
+	CopyLinkHints,
 	/// Zoom the focused pane or restore it.
 	#[key(label = "core.commands.zoom", icon = Icon::Expand)]
 	Zoom,
@@ -2202,6 +2208,9 @@ impl Command {
 				if super::broadcast::available(app) {
 					app.session.toggle_broadcast();
 				}
+			},
+			Self::LinkHints | Self::CopyLinkHints => {
+				super::termlinks::hints::start(app, matches!(self, Self::CopyLinkHints));
 			},
 			Self::Zoom => {
 				if super::pip::focused(app) {

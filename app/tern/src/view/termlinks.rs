@@ -66,6 +66,8 @@ use crate::{
 	session::hosts::{self, HostId},
 };
 
+pub(super) mod hints;
+
 pub(in crate::view) fn install(app: &mut Tern) {
 	// Remote paths are asked of the Files service: its answers wake it.
 	app.subscribe(app.stage.root(), &[Capability::Termlinks, Capability::Files], poll);
@@ -868,6 +870,7 @@ fn layer_of(app: &Tern, pane: u64) -> Option<NodeId> {
 /// Lay out the visible links after the grid follows its viewport. Parsing
 /// depends only on terminal text and scrolling, not on this frame's geometry.
 pub fn fit(app: &mut Tern) {
+	hints::sync(app);
 	if !phone::on(app) {
 		if app.links.held && app.links.over.is_some() {
 			update(app);
