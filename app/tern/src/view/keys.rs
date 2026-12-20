@@ -1134,6 +1134,9 @@ pub(super) fn publish(app: &mut Tern) {
 /// prevents and stops it when this is true, and still has the app run it.
 /// Decided during dispatch, from the published [`KeyContext`].
 pub(crate) fn claims(doc: &Document, press: &KeyPress) -> bool {
+	if super::termlinks::hints::active(doc) {
+		return true;
+	}
 	let Some(ctx) = KeyContext::current(doc) else {
 		return false;
 	};
@@ -1192,6 +1195,9 @@ pub(crate) fn claims(doc: &Document, press: &KeyPress) -> bool {
 /// of a sequence, an Escape that closes a popover or leaves a subagent, and
 /// every key while a chat's web page has the keyboard.
 pub(super) fn grid_keeps(doc: &Document, _: NodeId, press: &KeyPress) -> bool {
+	if super::termlinks::hints::active(doc) {
+		return true;
+	}
 	let Some(ctx) = KeyContext::current(doc) else {
 		return false;
 	};
@@ -1504,6 +1510,9 @@ pub(super) fn keydown_app(app: &mut Tern, press: &KeyPress, mods: Modifiers, tim
 /// links, a picture in picture's see-through, the taps and the key
 /// sequence follow by themselves.
 fn keydown_acts(app: &mut Tern, press: &KeyPress, mods: Modifiers, time: f64) -> bool {
+	if super::termlinks::hints::key(app, press) {
+		return true;
+	}
 	let key = press.key;
 	super::termlinks::modifiers(app, mods);
 	if matches!(key, OPTION) {

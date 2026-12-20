@@ -12,6 +12,17 @@
 
 @layer defaults;
 
+.tn-link-hint {
+	position: absolute;
+	z-index: 5;
+	pointer-events: none;
+	background: var(--accent);
+	color: var(--accent-ink);
+	font-weight: 700;
+	padding: 0 3px;
+	border-radius: 3px;
+}
+
 @scope (html.tn-phone) {
 	:scope .tn-marks {
 	position: absolute;
