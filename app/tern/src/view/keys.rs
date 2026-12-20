@@ -1195,6 +1195,9 @@ pub(crate) fn claims(doc: &Document, press: &KeyPress) -> bool {
 /// of a sequence, an Escape that closes a popover or leaves a subagent, and
 /// every key while a chat's web page has the keyboard.
 pub(super) fn grid_keeps(doc: &Document, _: NodeId, press: &KeyPress) -> bool {
+	if super::termlinks::hints::active(doc) {
+		return true;
+	}
 	let Some(ctx) = KeyContext::current(doc) else {
 		return false;
 	};
